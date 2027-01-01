@@ -109,12 +109,19 @@ def render(result, evidence):
     return "\n".join(lines) or INSUFFICIENT
 
 
-def ask(question, chunks, model):
+def ask(question, chunks, model, *, details=False):
     hits = search(chunks, question, top=5, mode="hybrid")
     content, evidence = pack(question, hits)
-    if not evidence:
-        return INSUFFICIENT
-    return render(chat(model, content), evidence)
+    result = chat(model, content) if evidence else {"claims": []}
+    answer = render(result, evidence)
+    if not details:
+        return answer
+
+    # Return structured citations only after validating the entire response.
+    claims = []
+    if answer != INSUFFICIENT:
+        claims = [(item["text"].strip(), item["id"]) for item in result["claims"]]
+    return claims, hits, set(evidence)
 
 
 def main():
