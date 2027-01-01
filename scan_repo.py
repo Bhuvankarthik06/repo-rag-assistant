@@ -48,13 +48,21 @@ def python_files(root: Path) -> list[str]:
     return [path for path, _ in sources(root)]
 
 
-def scan_repo(url: str, output: Path | None = None, timeout: int = 120) -> list[str]:
+def scan_repo(url: str, output: Path | None = None, timeout: int = 120, *, public_only=False) -> list[str]:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp) / "repo"
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        if public_only:
+            # A browser session must not borrow the host's Git credentials.
+            for key in list(env):
+                if key.startswith("GIT_") or key == "SSH_ASKPASS":
+                    del env[key]
+            env.update(HOME=temp, XDG_CONFIG_HOME=temp, GIT_CONFIG_NOSYSTEM="1",
+                       GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
         subprocess.run(
             ["git", "clone", "--quiet", "--depth", "1", "--", url, str(root)],
             check=True, timeout=timeout,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            env=env,
         )
         commit_hash = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=root, text=True

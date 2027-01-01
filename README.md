@@ -122,6 +122,34 @@ A keyword search with no hits prints `No matches found.` Use at least one
 search word and a positive result limit. If the file is missing or empty,
 rerun the scanner on a repository containing Python definitions.
 
+## Chat in Streamlit
+
+Install the dependencies above, including Streamlit, and set up local Ollama
+as described below. You can skip the command-line scan for the app.
+
+```sh
+ollama pull qwen2.5:3b
+python -m streamlit run app.py --server.address localhost
+```
+
+In Windows PowerShell use `.\.venv\Scripts\python.exe -m streamlit run app.py --server.address localhost`.
+Open the local URL printed by Streamlit. Enter a public repository URL such
+as `https://github.com/pallets/flask` and click **Load**. Wait for the
+repository name, commit and definition count, then ask a question such as
+“How are blueprints registered?” The first question may take longer while
+MiniLM downloads and builds the index.
+
+Each answer includes GitHub links pinned to the scanned commit and original
+line ranges. Expand **Retrieved code** to review all matches, including any
+that exceeded the prompt budget. Each question uses only the current question
+and repository. Previous messages are displayed for reference.
+
+Each browser session keeps its own chunks and history. The temporary JSON
+file disappears after loading. Loading a different repository or revision
+clears the conversation. A failed load leaves the previous repository active.
+Reloading the browser can reset the session. The on-disk Chroma vector cache
+is shared by identical snapshots. Use this app locally with public code.
+
 ## Ask about the code
 
 First follow the setup and scan steps above to generate `chunks.json`.
@@ -143,7 +171,7 @@ python ask.py "How are blueprints registered?" --model qwen2.5:7b --chunks chunk
 ```
 
 In Windows PowerShell replace `python` with `.\.venv\Scripts\python.exe`.
-Only the ask command needs Ollama. It calls the local API at
+The ask command and Streamlit chat use Ollama. It calls the local API at
 `127.0.0.1:11434/api/chat`. Use local models only. If the request times
 out after 120 seconds, check the server logs or try a smaller model.
 
@@ -179,6 +207,8 @@ In Windows PowerShell, use `.\.venv\Scripts\python.exe -m unittest discover -s t
 
 - scan_repo.py clones, filters, lists paths and writes JSON.
 - chunker.py uses Tree-sitter to locate and copy definitions.
+- app.py runs the Streamlit chat and links answers to GitHub.
+- tests/test_app.py checks session isolation, loading, links and chat behavior.
 - ask.py builds the evidence prompt and verifies citations.
 - tests/test_ask.py covers citation checks, context limits and Ollama errors.
 - search.py selects the mode, combines rankings and prints locations.
