@@ -1,7 +1,7 @@
 # GitHub Repository RAG Assistant
 
 Scan a public repository and search Python definitions with file and line references.
-Results are ranked code references. No LLM or UI is involved.
+Search for ranked code references or ask a local Ollama model for a cited answer.
 
 ## Run
 
@@ -122,9 +122,51 @@ A keyword search with no hits prints `No matches found.` Use at least one
 search word and a positive result limit. If the file is missing or empty,
 rerun the scanner on a repository containing Python definitions.
 
+## Ask about the code
+
+First follow the setup and scan steps above to generate `chunks.json`.
+Install [Ollama](https://ollama.com/download) with structured output support.
+Open the Ollama app or start `ollama serve` in a separate terminal if the
+service is not already running. In your project terminal, run
+
+```sh
+ollama pull qwen2.5:3b
+python ask.py "How are blueprints registered?"
+```
+
+For another local model, pull it first and pass its name explicitly.
+Choose one with a context window of at least 16,384 tokens.
+
+```sh
+ollama pull qwen2.5:7b
+python ask.py "How are blueprints registered?" --model qwen2.5:7b --chunks chunks.json
+```
+
+In Windows PowerShell replace `python` with `.\.venv\Scripts\python.exe`.
+Only the ask command needs Ollama. It calls the local API at
+`127.0.0.1:11434/api/chat`. Use local models only. If the request times
+out after 120 seconds, check the server logs or try a smaller model.
+
+The command retrieves the top five hybrid results and labels them C1 through
+C5. It sends their source as untrusted JSON data, separate from system
+instructions. A conservative 12,000-byte UTF-8 budget covers the instructions,
+question and serialized evidence, leaving room for formatting and up to 1,024
+generated tokens. A byte budget is an estimate of model capacity. The script
+warns about each chunk that cannot fit and continues with whole chunks only.
+If none fit, it reports insufficient evidence without calling Ollama.
+
+Each claim must include a chunk ID and an exact quote. Python checks that the
+quote appears in that chunk and replaces the ID with its original file and
+inclusive line range, for example `[src/flask/app.py:580-612]`. Unknown IDs
+reject the answer. Empty claims or missing supporting quotes produce an
+insufficient-evidence message. These checks verify the reference, but cannot
+prove the explanation follows from it or rule out prompt injection. Review
+the cited lines before relying on the answer.
+
 ## Run tests
 
-The integration test uses real MiniLM weights and a temporary Chroma database.
+Answer tests use a local HTTP stand-in and require no running Ollama service.
+The retrieval integration test uses real MiniLM weights and a temporary Chroma database.
 The first run needs internet access unless the pinned model is cached.
 
 ```sh
@@ -137,6 +179,8 @@ In Windows PowerShell, use `.\.venv\Scripts\python.exe -m unittest discover -s t
 
 - scan_repo.py clones, filters, lists paths and writes JSON.
 - chunker.py uses Tree-sitter to locate and copy definitions.
+- ask.py builds the evidence prompt and verifies citations.
+- tests/test_ask.py covers citation checks, context limits and Ollama errors.
 - search.py selects the mode, combines rankings and prints locations.
 - semantic.py embeds token windows and searches Chroma.
 - tests/test_retrieval.py checks fusion, long chunks and index updates.
