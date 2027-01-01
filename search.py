@@ -7,6 +7,8 @@ import re
 
 from rank_bm25 import BM25Plus
 
+from semantic import semantic_ranking
+
 
 def tokenize(text: str) -> list[str]:
     """Keep each identifier and add its individual words."""
@@ -22,15 +24,7 @@ def tokenize(text: str) -> list[str]:
     return tokens
 
 
-def search(chunks: list[dict], query: str, top: int = 5) -> list[dict]:
-    terms = tokenize(query)
-    if not terms:
-        raise ValueError("Enter at least one search word.")
-    if top < 1:
-        raise ValueError("--top must be positive.")
-    if not chunks:
-        return []
-
+def keyword_ranking(chunks, terms, limit):
     documents = []
     for chunk in chunks:
         fields = [chunk["name"], chunk.get("parent_name") or "",
@@ -42,7 +36,39 @@ def search(chunks: list[dict], query: str, top: int = 5) -> list[dict]:
     index = BM25Plus(documents, delta=0)
     scores = index.get_scores(terms)
     ranked = sorted(range(len(chunks)), key=scores.__getitem__, reverse=True)
-    return [chunks[i] for i in ranked[:top] if scores[i] > 0]
+    return [i for i in ranked[:limit] if scores[i] > 0]
+
+
+def reciprocal_rank_fusion(*rankings):
+    """Reward high ranks and agreement without comparing raw scores."""
+    scores = {}
+    for ranking in rankings:
+        for rank, index in enumerate(ranking, 1):
+            scores[index] = scores.get(index, 0) + 1 / (60 + rank)
+    return sorted(scores, key=scores.get, reverse=True)
+
+
+def search(chunks: list[dict], query: str, top: int = 5, mode="hybrid") -> list[dict]:
+    terms = tokenize(query)
+    if not terms:
+        raise ValueError("Enter at least one search word.")
+    if top < 1:
+        raise ValueError("--top must be positive.")
+    if not chunks:
+        return []
+
+    limit = min(len(chunks), max(50, top))
+    if mode == "keyword":
+        ranked = keyword_ranking(chunks, terms, top)
+    elif mode == "semantic":
+        ranked = semantic_ranking(chunks, query, min(top, len(chunks)))
+    elif mode == "hybrid":
+        keywords = keyword_ranking(chunks, terms, limit)
+        semantic = semantic_ranking(chunks, query, limit)
+        ranked = reciprocal_rank_fusion(keywords, semantic)
+    else:
+        raise ValueError("Unknown search mode.")
+    return [chunks[i] for i in ranked[:top]]
 
 
 def load_chunks(path: Path) -> list[dict]:
@@ -60,9 +86,10 @@ def main(argv=None):
     parser.add_argument("query")
     parser.add_argument("--chunks", type=Path, default=Path("chunks.json"))
     parser.add_argument("--top", type=int, default=5)
+    parser.add_argument("--mode", choices=["keyword", "semantic", "hybrid"], default="hybrid")
     args = parser.parse_args(argv)
     try:
-        results = search(load_chunks(args.chunks), args.query, args.top)
+        results = search(load_chunks(args.chunks), args.query, args.top, args.mode)
         if not results:
             print("No matches found.")
         for rank, chunk in enumerate(results, 1):

@@ -22,13 +22,13 @@ class SearchTests(unittest.TestCase):
     def test_all_fields_single_chunk(self):
         for query in ["LOGIN", "handle_login", "account", "auth", "password"]:
             with self.subTest(query=query):
-                self.assertEqual(search([CHUNK], query), [CHUNK])
+                self.assertEqual(search([CHUNK], query, mode="keyword"), [CHUNK])
 
     def test_ranking_and_limit(self):
         other = dict(CHUNK, name="logout", parent_name=None)
         query = "login password"
-        self.assertEqual(search([other, CHUNK], query), [CHUNK, other])
-        self.assertEqual(search([other, CHUNK], query, 1), [CHUNK])
+        self.assertEqual(search([other, CHUNK], query, mode="keyword"), [CHUNK, other])
+        self.assertEqual(search([other, CHUNK], query, 1, "keyword"), [CHUNK])
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -42,7 +42,7 @@ class SearchTests(unittest.TestCase):
             ("missing", "No matches found."),
         ]:
             with redirect_stdout(io.StringIO()) as output:
-                main([query, "--chunks", str(self.path), "--top", "5"])
+                main([query, "--chunks", str(self.path), "--top", "5", "--mode", "keyword"])
             self.assertEqual(output.getvalue().strip(), expected)
 
     def test_input_errors(self):
