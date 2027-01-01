@@ -61,6 +61,32 @@ links, Git metadata, caches, .tox, .nox, env, .env, venv, .venv and folders
 containing pyvenv.cfg. The binary check rejects null characters and decoding
 errors, though some binary files may look like text.
 
+## Search the saved chunks
+
+After scanning, run this command in the folder containing chunks.json.
+If you already installed an earlier milestone, rerun the dependency installation above.
+
+```sh
+python search.py "where is login handled" --chunks chunks.json --top 5
+```
+
+On Windows PowerShell, replace `python` with `.\.venv\Scripts\python.exe`.
+Both flags are optional. The defaults are chunks.json and five results.
+
+Search uses BM25Plus from rank-bm25 to rank keyword matches in the name,
+parent name, file path and source. Matching ignores case. For example,
+`handle_login` and `handleLogin` both match `login` and retain their full
+identifiers. Each result shows rank, name, file path, inclusive line range
+and the scanned commit. Example output looks like this.
+
+```text
+1. handle_login  src/auth.py:4-9  0123456789abcdef0123456789abcdef01234567
+```
+
+A valid search with no hits prints `No matches found.` Use at least one
+search word and a positive result limit. If the file is missing or empty,
+rerun the scanner on a repository containing Python definitions.
+
 ## Test offline
 
 ```sh
@@ -73,7 +99,9 @@ In Windows PowerShell, use `.\.venv\Scripts\python.exe -m unittest discover -s t
 
 - scan_repo.py clones, filters, lists paths and writes JSON.
 - chunker.py uses Tree-sitter to locate and copy definitions.
-- requirements.txt pins the parser and Python grammar versions.
+- search.py ranks saved chunks by keyword and prints their locations.
+- tests/test_search.py checks tokenization, ranking, output and input errors.
+- requirements.txt pins Tree-sitter, its Python grammar and rank-bm25.
 - .gitignore excludes caches, environments and the default JSON output.
 - tests/test_scan_repo.py checks local cloning, filtering, warnings, timeout and JSON.
 - tests/test_chunker.py checks source text, line numbers, scopes and syntax recovery.
