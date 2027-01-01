@@ -56,12 +56,15 @@ def scan_repo(url: str, output: Path | None = None, timeout: int = 120) -> list[
             check=True, timeout=timeout,
             env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
         )
+        commit_hash = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=root, text=True
+        ).strip()
         paths = []
         chunks = []
         for path, source in sources(root):
             paths.append(path)
             if output is not None:
-                chunks.extend(chunk_python(path, source))
+                chunks.extend(chunk_python(path, source, commit_hash))
         if output is not None:
             with output.open("w", encoding="utf-8") as stream:
                 json.dump(chunks, stream, indent=2)

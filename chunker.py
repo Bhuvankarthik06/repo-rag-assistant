@@ -8,7 +8,7 @@ import tree_sitter_python
 PYTHON = Language(tree_sitter_python.language())
 
 
-def chunk_python(path: str, source: str) -> list[dict]:
+def chunk_python(path: str, source: str, commit_hash: str) -> list[dict]:
     data = source.encode("utf-8")
     root = Parser(PYTHON).parse(data).root_node
     if root.has_error:
@@ -16,9 +16,9 @@ def chunk_python(path: str, source: str) -> list[dict]:
 
     chunks = []
     # Track the closest enclosing definition even through if/try blocks.
-    stack = [(root, None)]
+    stack = [(root, None, None)]
     while stack:
-        node, scope = stack.pop()
+        node, scope, parent_name = stack.pop()
         if node.type in ("class_definition", "function_definition"):
             kind = "class" if node.type == "class_definition" else (
                 "method" if scope == "class" else "function"
@@ -32,10 +32,14 @@ def chunk_python(path: str, source: str) -> list[dict]:
                 chunks.append({
                     "kind": kind,
                     "name": name.text.decode(),
+                    "parent_name": parent_name,
+                    "commit_hash": commit_hash,
                     "file_path": path,
                     "start_line": span.start_point.row + 1,
                     "end_line": span.end_point.row + 1,
                     "source": data[start:span.end_byte].decode(),
                 })
-        stack.extend((child, scope) for child in reversed(node.named_children))
+            if name and not name.is_missing:
+                parent_name = name.text.decode()
+        stack.extend((child, scope, parent_name) for child in reversed(node.named_children))
     return chunks

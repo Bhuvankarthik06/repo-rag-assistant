@@ -23,13 +23,31 @@ class ScannerTests(unittest.TestCase):
         self.write("z.py")
         self.write("src/a.py", b"def hello(): pass")
         self.write("notes.txt")
+        self.commit_files()
+        output = self.root / "chunks.json"
+        self.assertEqual(scan_repo(self.root.as_uri(), output), ["src/a.py", "z.py"])
+        self.assertEqual(json.loads(output.read_text())[0]["file_path"], "src/a.py")
+
+    def commit_files(self):
         for args in (["init", "-q"], ["add", "."],
                      ["-c", "user.name=Test", "-c", "user.email=test@example.org",
                       "commit", "-qm", "fixture"]):
             subprocess.run(["git", *args], cwd=self.root, check=True)
+
+    def test_latin1_chunks_and_commit_hash(self):
+        self.write("latin.py", "# coding: latin-1\nclass Café:\n    def read(self): return 'olé'\n".encode("latin-1"))
+        self.commit_files()
+        expected = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=self.root, text=True
+        ).strip()
         output = self.root / "chunks.json"
-        self.assertEqual(scan_repo(self.root.as_uri(), output), ["src/a.py", "z.py"])
-        self.assertEqual(json.loads(output.read_text())[0]["file_path"], "src/a.py")
+        scan_repo(self.root.as_uri(), output)
+        cls, method = json.loads(output.read_text(encoding="utf-8"))
+        for chunk in (cls, method):
+            self.assertEqual(chunk["commit_hash"], expected)
+        self.assertIsNone(cls["parent_name"])
+        self.assertEqual(method["parent_name"], "Café")
+        self.assertEqual(method["source"], "    def read(self): return 'olé'")
 
     def test_skip_environments(self):
         for folder in (".venv", "src/venv", "env", ".tox", "custom"):

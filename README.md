@@ -14,6 +14,14 @@ python -m pip install -r requirements.txt
 python scan_repo.py https://github.com/pallets/flask.git --timeout 120 --output chunks.json
 ```
 
+On Windows, open PowerShell in the project folder and run
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe scan_repo.py https://github.com/pallets/flask.git --timeout 120 --output chunks.json
+```
+
 Both flags are optional. The defaults shown above limit cloning to 120 seconds
 and overwrite chunks.json in the current directory. A timeout stops the scan
 with an error. The scanner prints sorted Python paths and keeps the temporary
@@ -27,6 +35,8 @@ For a two-line function in app.py, the JSON array could look like this.
   {
     "kind": "function",
     "name": "hello",
+    "parent_name": null,
+    "commit_hash": "0123456789abcdef0123456789abcdef01234567",
     "file_path": "app.py",
     "start_line": 1,
     "end_line": 2,
@@ -34,6 +44,10 @@ For a two-line function in app.py, the JSON array could look like this.
   }
 ]
 ```
+
+`commit_hash` identifies the exact revision scanned, using `git rev-parse HEAD`
+in the temporary clone. `parent_name` is the closest enclosing class or function
+(including a method), or `null` for a top-level definition.
 
 Paths are relative to the repository. Lines start at 1 and include both ends.
 Decorators count as part of the definition. Class chunks include their methods,
@@ -52,6 +66,8 @@ errors, though some binary files may look like text.
 ```sh
 python -m unittest discover -s tests -v
 ```
+
+In Windows PowerShell, use `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`.
 
 ## Files
 
